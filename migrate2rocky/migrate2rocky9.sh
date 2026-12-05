@@ -1122,8 +1122,21 @@ EOF
             exit_message "Can't disable modules ${module_excludes[*]}"
     fi
 
+    # Stream's rpm fails on some Rocky packages; swap in Rocky's rpm first.
+    if (( ${#installed_sys_stream_repos_pkgs[@]} ||
+          ${#installed_stream_repos_pkgs[@]} )); then
+        # shellcheck disable=SC2046
+        safednf -y --disablerepo="$stream_prefix*" download \
+            --arch="$ARCH,noarch" --destdir="$tmp_dir/rpmstack" \
+            $(rpm -qa --qf '%{NAME}\n' rpm 'rpm-*' python3-rpm) &&
+        rpm -Uvh --oldpackage --replacefiles --replacepkgs \
+            "$tmp_dir"/rpmstack/*.rpm ||
+            exit_message "Could not replace the CentOS Stream rpm packages."
+    fi
+
     infomsg $'\nSyncing packages\n\n'
-    dnf -y --allowerasing distro-sync ||
+    # Keep Rocky's rpm; Stream's newer one would come back otherwise.
+    dnf -y --allowerasing distro-sync --exclude='rpm,rpm-*,python3-rpm' ||
         exit_message "Error during distro-sync."
 
     # Disable Stream repos.
